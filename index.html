@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monthly Employee Report Builder</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --line: #dbe3ee;
+      --accent: #1f6feb;
+      --accent-soft: #eaf2ff;
+      --good: #166534;
+      --warn: #92400e;
+      --bad: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.4; }
+    .wrap { max-width: 1700px; margin: 20px auto; padding: 0 18px 40px; }
+    h1 { margin: 0 0 4px; font-size: 28px; }
+    .sub { color: var(--muted); margin: 0 0 18px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    input[type="file"], select, input[type="text"], input[type="number"] { width: 100%; padding: 8px 10px; border: 1px solid #cfd8e3; border-radius: 6px; font-size: 14px; background: #fff; color: var(--ink); }
+    .drop { border: 2px dashed #b9c7da; border-radius: 10px; padding: 22px; text-align: center; background: #fbfdff; color: var(--muted); cursor: pointer; margin-top: 12px; }
+    .drop.drag { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+    button { padding: 8px 14px; border: 1px solid #bfcadb; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--ink); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:disabled { opacity: .55; cursor: default; }
+    .meta { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .error { color: var(--bad); font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; max-height: 62vh; }
+    table { border-collapse: collapse; width: 100%; min-width: 1800px; background: #fff; }
+    th, td { border-bottom: 1px solid #e6ebf1; border-right: 1px solid #eef2f7; padding: 7px 8px; text-align: left; font-size: 12px; vertical-align: top; }
+    th { background: #f3f6fa; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+    td.num, th.num { text-align: right; }
+    tr:hover td { background: #fafcff; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef2f7; }
+    .ok { color: var(--good); font-weight: 600; }
+    .warn { color: var(--warn); }
+    .bad { color: var(--bad); }
+    .small { font-size: 12px; color: var(--muted); }
+    .formula { background: #f8fafc; border: 1px solid #e5eaf1; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+    .formula code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; }
+    details summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+    td input.cell {
+      width: 100%; min-width: 70px; padding: 4px 6px; font-size: 12px; border: 1px solid #d7e1ec; border-radius: 4px; background: #fff;
+    }
+    td input.cell:focus { outline: 2px solid #cfe2ff; border-color: #8ab4f8; }
+    td input.cell.wide { min-width: 160px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .kpi { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+    .kpi .pill { background:#f0f5ff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Monthly Employee Report Builder</h1>
+    <p class="sub">Upload monthly timesheets, optionally merge a master sheet (YTD/pay details), review, then export the final report in your required format.</p>
+
+    <div class="card">
+      <div class="grid">
+        <div class="field" style="grid-column: span 2;">
+          <label>Timesheet files (.xlsx) - select multiple employees</label>
+          <input id="files" type="file" accept=".xlsx,.xlsm,.xls" multiple />
+        </div>
+        <div class="field">
+          <label>Report month (for 1.5 days/month accrual)</label>
+          <select id="monthSelect">
+            <option value="1">January (1.5)</option>
+            <option value="2">February (3.0)</option>
+            <option value="3">March (4.5)</option>
+            <option value="4">April (6.0)</option>
+            <option value="5">May (7.5)</option>
+            <option value="6">June (9.0)</option>
+            <option value="7">July (10.5)</option>
+            <option value="8">August (12.0)</option>
+            <option value="9">September (13.5)</option>
+            <option value="10">October (15.0)</option>
+            <option value="11" selected>November (16.5)</option>
+            <option value="12">December (18.0)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Report year</label>
+          <input id="yearInput" type="number" min="2000" max="2100" value="2026" />
+        </div>
+        <div class="field">
+          <label>LOP rule (when leave exceeds balance)</label>
+          <select id="lopRule">
+            <option value="balance" selected>Balance-based (use accrued balance, LOP only when exhausted)</option>
+            <option value="strict">Strict monthly cap (LOP if month leave &gt; 1.5)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Half-day (P/2) for Effective Working Days</label>
+          <select id="halfDayEffective">
+            <option value="1" selected>1.0 day</option>
+            <option value="0.5">0.5 day</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Half-day (P/2) for Leave Taken</label>
+          <select id="halfDayLeave">
+            <option value="0.5" selected>0.5 day</option>
+            <option value="1">1.0 day</option>
+            <option value="0">0 day</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="drop" class="drop">Drag and drop timesheet files here (or use the picker above).</div>
+
+      <div class="btns">
+        <button class="primary" id="exportCsv" disabled>Export report (CSV for Excel)</button>
+        <button id="copyTable" disabled>Copy table</button>
+        <button id="saveLocal" disabled>Save month data</button>
+        <button id="clear" disabled>Clear</button>
+        <span class="small">Cumulative/LOP is carried forward automatically in this browser by Employee ID (no master file needed). You can still edit manual fields.</span>
+      </div>
+      <div id="status" class="meta">No files loaded.</div>
+      <div id="error" class="error"></div>
+      <div class="kpi" id="kpis"></div>
+    </div>
+
+    <div class="card">
+      <div class="formula">
+        <strong>Auto-calculations</strong>
+        <div style="margin-top:6px;"><code>Effective Working Days</code> = P + A + CO + WFH + (P/2 x effective-value) + ML</div>
+        <div style="margin-top:4px;"><code>Total leave taken in Current month</code> = A + (P/2 x leave-value)</div>
+        <div style="margin-top:4px;"><code>Cumulative leave taken in current year</code> = previous cumulative (master) + current month leave</div>
+        <div style="margin-top:4px;"><code>Remaining Leaves till Current Month</code> = (1.5 x month number) - cumulative leave taken in current year</div>
+        <div style="margin-top:4px;"><code>LOP need to deduct (balance-based)</code> = max(0, current month leave - max(0, 1.5 x month number - previous cumulative))</div>
+        <div style="margin-top:4px;"><code>LOP need to deduct (strict)</code> = max(0, current month leave - 1.5) + any excess beyond yearly allotment</div>
+        <div class="note">Policy used: 18 casual leaves/year, accruing 1.5 per month (Jan onward). Manual/pay/CO-YTD fields are taken from master and can be edited.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+        <strong>Final Report (exact columns)</strong>
+        <span id="countBadge" class="pill">0 employees</span>
+      </div>
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th class="num">S.No</th>
+              <th>Name of Employee</th>
+              <th>Employee ID</th>
+              <th class="num">Effective Working Days in Current Month</th>
+              <th class="num">Medical Leave</th>
+              <th class="num">Total leave taken in Current month</th>
+              <th class="num">No. of days LOP deducted previously</th>
+              <th class="num">No. of days LOP need to deduct</th>
+              <th class="num">Cumulative leave taken in current year</th>
+              <th class="num">Remaining Leaves till Current Month</th>
+              <th>PG RENT + ALLOWANCE</th>
+              <th>Advance Amount Pending with Employee (Advance - Total Approved Claim)</th>
+              <th>Need to pay for Employee</th>
+              <th>Remarks</th>
+              <th class="num">Total Compesatory Work in this month</th>
+              <th class="num">Total Compesatory OFF in this month</th>
+              <th class="num">Cummulative CW in this Year</th>
+              <th class="num">Remaining CO till current month</th>
+              <th>Check</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="19" class="small">No data yet. Upload timesheet files to generate the report.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">Tip: upload last month's exported master (or a sheet with Employee ID + previous cumulative/LOP) so YTD columns calculate automatically. Export "master for next month" after finalizing.</div>
+    </div>
+
+    <details class="card">
+      <summary>Master file format (optional but recommended)</summary>
+      <div style="margin-top:10px; font-size:13px; color:#374151;">
+        <p style="margin:0 0 8px;">The master file is used to carry YTD/manual values by <b>Employee ID</b>. Supported: .xlsx/.csv. The tool matches columns by name (flexible). Useful columns:</p>
+        <ul style="margin:0; padding-left:18px;">
+          <li><b>Employee ID</b> (required for matching)</li>
+          <li><b>Name of Employee</b> (optional)</li>
+          <li><b>Previous Cumulative Leave</b> / <b>Cumulative leave taken in current year</b> (from previous month) &mdash; used as the opening cumulative</li>
+          <li><b>No. of days LOP deducted previously</b></li>
+          <li><b>PG RENT + ALLOWANCE</b>, <b>Advance Amount Pending...</b>, <b>Need to pay for Employee</b>, <b>Remarks</b></li>
+          <li><b>Cummulative CW in this Year</b>, <b>Remaining CO till current month</b> (opening/YTD values; kept manual unless you type them)</li>
+        </ul>
+        <p class="note">If a master row is not found for an employee, the report still generates from the timesheet and flags "Master not found" (YTD fields default to 0/blank).</p>
+      </div>
+    </details>
+  </div>
+
+  <!-- Local Excel reader (offline). Keep xlsx.full.min.js in same folder as this file. -->
+  <script src="./xlsx.full.min.js"></script>
+  <script>
+    (function(){
+      if (!window.XLSX) {
+        var el = document.getElementById('error');
+        if (el) el.textContent = 'Excel library (xlsx.full.min.js) not found. Keep index.html and xlsx.full.min.js in the same folder.';
+      }
+    })();
+  </script>
+  <script>
+    window.addEventListener('error', function(e) {
+      var el = document.getElementById('error');
+      if (el) el.textContent = 'Script error: ' + (e.message || (e.error && e.error.message) || 'Unknown error');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      var el = document.getElementById('error');
+      if (el) el.textContent = 'Error: ' + ((e.reason && e.reason.message) || e.reason || 'Unknown error');
+    });
+
+    const fileInput = document.getElementById('files');
+    const drop = document.getElementById('drop');
+    const tbody = document.getElementById('tbody');
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const countBadge = document.getElementById('countBadge');
+    const exportBtn = document.getElementById('exportCsv');
+    const copyBtn = document.getElementById('copyTable');
+    const saveLocalBtn = document.getElementById('saveLocal');
+    const yearInput = document.getElementById('yearInput');
+    const clearBtn = document.getElementById('clear');
+    const halfDayEffectiveSel = document.getElementById('halfDayEffective');
+    const halfDayLeaveSel = document.getElementById('halfDayLeave');
+    const monthSelect = document.getElementById('monthSelect');
+    const lopRuleSel = document.getElementById('lopRule');
+    const kpisEl = document.getElementById('kpis');
+
+    let rows = []; // { ts, manual, computed, checks }
+    let lastTimesheetFiles = [];
+
+    const STORAGE_KEY = 'timesheet_monthly_report_v1';
+
+    function getReportYear() {
+      const v = yearInput ? parseInt(yearInput.value, 10) : NaN;
+      return Number.isFinite(v) ? v : new Date().getFullYear();
+    }
+
+    function loadStore() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { return {}; }
+    }
+    function saveStore(store) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    }
+    function monthKey(year, month) { return String(year) + '-' + String(month).padStart(2,'0'); }
+    function recKey(empId, year, month) { return String(empId || '').trim().toLowerCase() + '|' + monthKey(year, month); }
+    function getSavedRecord(empId, year, month) {
+      const store = loadStore();
+      return store[recKey(empId, year, month)] || null;
+    }
+    function getPrevRecord(empId, year, month) {
+      const store = loadStore();
+      let best = null;
+      const id = String(empId || '').trim().toLowerCase();
+      for (const k of Object.keys(store)) {
+        const rec = store[k];
+        if (!rec || String(rec.empId || '').trim().toLowerCase() !== id) continue;
+        const ry = Number(rec.year), rm = Number(rec.month);
+        if (!ry || !rm) continue;
+        if (ry === Number(year) && rm < Number(month)) {
+          if (!best || rm > Number(best.month)) best = rec;
+        }
+      }
+      return best;
+    }
+
+    function setStatus(msg) { statusEl.textContent = msg; }
+    function setError(msg) { errorEl.textContent = msg || ''; }
+    function normalize(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+    function lower(v) { return normalize(v).toLowerCase(); }
+    function num(v) {
+      if (v === null || v === undefined || v === '') return 0;
+      const n = parseFloat(String(v).replace(/,/g,'').trim());
+      return Number.isFinite(n) ? n : 0;
+    }
+    function fmtNum(n) {
+      if (n === '' || n === null || n === undefined) return '';
+      const x = Number(n);
+      if (!Number.isFinite(x)) return String(n);
+      const r = Math.round(x * 100) / 100;
+      if (Math.abs(r - Math.round(r)) < 1e-9) return String(Math.round(r));
+      return r.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1');
+    }
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function monthLabel(m) {
+      const names = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
+      return names[m] || String(m);
+    }
+
+    function isDateLike(v) {
+      if (v instanceof Date) return true;
+      if (typeof v === 'number' && v > 20000 && v < 80000) return true;
+      const s = normalize(v);
+      if (!s) return false;
+      if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(s)) return true;
+      if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(s)) return true;
+      return false;
+    }
+    function parseExcelDate(v) {
+      if (v instanceof Date && !isNaN(v)) return v;
+      if (typeof v === 'number' && v > 20000 && v < 80000) {
+        const d = XLSX.SSF.parse_date_code(v);
+        if (d) return new Date(Date.UTC(d.y, d.m - 1, d.d));
+      }
+      const s = normalize(v);
+      let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+      if (m) {
+        let a = Number(m[1]), b = Number(m[2]), y = Number(m[3]);
+        if (y < 100) y += 2000;
+        if (a > 12 && b <= 12) return new Date(Date.UTC(y, b - 1, a));
+        return new Date(Date.UTC(y, b - 1, a)); // dd/mm/yyyy
+      }
+      m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+      if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      return null;
+    }
+    function monthName(d) { return d.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+    function fmtDate(d) {
+      const dd = String(d.getUTCDate()).padStart(2,'0');
+      const mm = String(d.getUTCMonth()+1).padStart(2,'0');
+      const yy = d.getUTCFullYear();
+      return dd + '-' + mm + '-' + yy;
+    }
+    function detectPeriod(data, headerRowIndex) {
+      for (let r = 0; r < Math.min(data.length, 12); r++) {
+        const row = data[r] || [];
+        const joined = row.map(normalize).join(' ').toLowerCase();
+        if (joined.includes('time sheet') || joined.includes('timesheet')) {
+          const dates = [];
+          for (const v of row) { const d = parseExcelDate(v); if (d) dates.push(d); }
+          if (dates.length >= 2) return monthName(dates[0]) + ' (' + fmtDate(dates[0]) + ' to ' + fmtDate(dates[dates.length-1]) + ')';
+          if (dates.length === 1) return monthName(dates[0]);
+        }
+      }
+      if (headerRowIndex >= 0) {
+        const header = data[headerRowIndex] || [];
+        const dateCol = colIndex(header, (c) => c === 'date');
+        if (dateCol >= 0) {
+          for (let r = headerRowIndex + 1; r < data.length; r++) {
+            const d = parseExcelDate(getCell(data, r, dateCol));
+            if (d) return monthName(d);
+          }
+        }
+      }
+      return '';
+    }
+    function detectMonthFromPeriod(period) {
+      const s = lower(period);
+      const names = [['january',1],['february',2],['march',3],['april',4],['may',5],['june',6],['july',7],['august',8],['september',9],['october',10],['november',11],['december',12]];
+      for (const [name, n] of names) { if (s.includes(name)) return n; }
+      return null;
+    }
+
+    function findHeaderRow(data) {
+      for (let r = 0; r < Math.min(data.length, 50); r++) {
+        const row = data[r] || [];
+        const cells = row.map(lower);
+        const hasDate = cells.some(c => c === 'date');
+        const hasActivity = cells.some(c => c.includes('activities') || c.includes('activity') || c === 'leave');
+        if (hasDate && hasActivity) return r;
+      }
+      for (let r = 0; r < Math.min(data.length, 50); r++) {
+        const row = data[r] || [];
+        const cells = row.map(lower);
+        if (cells.includes('date') && cells.includes('day')) return r;
+      }
+      return -1;
+    }
+    function colIndex(headerRow, predicate) {
+      for (let i = 0; i < headerRow.length; i++) {
+        if (predicate(lower(normalize(headerRow[i])), i)) return i;
+      }
+      return -1;
+    }
+    function getCell(data, r, c) {
+      if (r < 0 || c < 0) return '';
+      const row = data[r] || [];
+      return row[c];
+    }
+    function findLabelValue(data, labelRegex, maxRow = 25) {
+      for (let r = 0; r < Math.min(data.length, maxRow); r++) {
+        const row = data[r] || [];
+        for (let c = 0; c < row.length; c++) {
+          const cell = normalize(row[c]);
+          if (labelRegex.test(cell)) {
+            for (let k = c + 1; k < Math.min(row.length, c + 12); k++) {
+              const v = row[k];
+              const nv = normalize(v);
+              if (nv !== '' && !labelRegex.test(nv)) return v;
+            }
+          }
+        }
+      }
+      return '';
+    }
+
+    function parseTimesheet(workbook, fileName) {
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+
+      const headerRowIndex = findHeaderRow(data);
+      if (headerRowIndex === -1) throw new Error('Could not find header row (expected "Date" and "Activities/Leave").');
+      const header = data[headerRowIndex] || [];
+      const dateCol = colIndex(header, (c) => c === 'date');
+      const statusCol = colIndex(header, (c) => c.includes('activities') || c === 'leave' || c.includes('activity'));
+      const statusIdx = statusCol >= 0 ? statusCol : 6;
+      const dateIdx = dateCol >= 0 ? dateCol : 0;
+
+      const name = normalize(findLabelValue(data, /name\s*of\s*employee|employee\s*name|name\s*:/i));
+      const empId = normalize(findLabelValue(data, /employee\s*id|emp\s*id|id\s*#/i));
+      const project = normalize(findLabelValue(data, /project\s*name/i));
+      const sheetPresent = normalize(findLabelValue(data, /no\.?\s*of\s*days\s*present|days\s*present/i));
+      const sheetLeave = normalize(findLabelValue(data, /no\.?\s*of\s*days\s*leave\s*taken|leave\s*taken/i));
+      const period = detectPeriod(data, headerRowIndex);
+
+      const counts = { P:0, A:0, 'P/2':0, H:0, CO:0, WFH:0, ML:0, OD:0, CW:0, OTHER:0 };
+      const unknown = [];
+      let totalDays = 0;
+
+      for (let r = headerRowIndex + 1; r < data.length; r++) {
+        const row = data[r] || [];
+        const dateVal = getCell(data, r, dateIdx);
+        const rawStatus = normalize(getCell(data, r, statusIdx));
+        const statusVal = rawStatus.toUpperCase();
+        const any = row.some(v => normalize(v) !== '');
+        if (!any) continue;
+        const rowText = row.map(c => lower(c)).join(' ');
+        if (rowText.includes('total hrs worked') || rowText.includes('total hours worked') || rowText.includes('instructions') || rowText.includes('sortage')) break;
+
+        const dateOk = isDateLike(dateVal) || (typeof dateVal === 'number' && dateVal > 40000 && dateVal < 60000);
+        const known = ['P','A','P/2','H','CO','WFH','ML','OD','CW','WO','W/O','COMP OFF','COMP-OFF','HALF DAY','PRESENT','ABSENT','LEAVE','L','SL','CL','EL','PL'];
+        const statusOk = known.includes(statusVal) || /^P\s*\/\s*2$/.test(statusVal);
+        if (!dateOk && !statusOk) continue;
+        if (dateOk) totalDays++;
+        if (!statusVal) { if (dateOk) { counts.OTHER++; unknown.push('Row ' + (r+1) + ': blank'); } continue; }
+
+        let key = statusVal;
+        if (key === 'WO' || key === 'W/O' || key === 'WEEK OFF' || key === 'WEEKEND') key = 'H';
+        if (key === 'COMP OFF' || key === 'COMP-OFF') key = 'CO';
+        if (key === 'HALF DAY' || key === 'HALFDAY' || /^P\s*\/\s*2$/.test(key)) key = 'P/2';
+        if (key === 'PRESENT') key = 'P';
+        if (key === 'ABSENT' || key === 'LEAVE' || key === 'L' || key === 'SL' || key === 'CL' || key === 'EL' || key === 'PL') key = 'A';
+        if (Object.prototype.hasOwnProperty.call(counts, key)) counts[key]++;
+        else { counts.OTHER++; unknown.push('Row ' + (r+1) + ': "' + rawStatus + '"'); }
+      }
+
+      return {
+        fileName, sheetName, name: name || '(not found)', empId: empId || '', project: project || '',
+        period: period || '', counts, totalDays,
+        sheetPresent: sheetPresent === '' ? '' : sheetPresent,
+        sheetLeave: sheetLeave === '' ? '' : sheetLeave,
+        unknown
+      };
+    }
+
+    // (master file mode removed - carry-forward uses browser localStorage by Employee ID)
+
+    function buildRow(ts) {
+      const halfEff = parseFloat(halfDayEffectiveSel.value);
+      const halfLeave = parseFloat(halfDayLeaveSel.value);
+      const monthNum = parseInt(monthSelect.value, 10);
+      const yearNum = getReportYear();
+      const accrualPerMonth = 1.5;
+      const allottedTill = accrualPerMonth * monthNum;
+
+      const counts = ts.counts;
+      const effectiveWorkingDays = counts.P + counts.A + counts.CO + counts.WFH + counts.ML + (counts['P/2'] * halfEff);
+      const leaveThisMonth = counts.A + (counts['P/2'] * halfLeave);
+
+      const prevRec = getPrevRecord(ts.empId, yearNum, monthNum);
+      const savedCurrent = getSavedRecord(ts.empId, yearNum, monthNum);
+
+      const prevCumulative = prevRec ? num(prevRec.cumulative) : 0;
+      const lopPrev = prevRec ? num(prevRec.lopPrevTotal) : 0; // cumulative LOP deducted till previous month
+
+      const cumulative = prevCumulative + leaveThisMonth;
+      const remaining = allottedTill - cumulative;
+
+      let lopNeed = 0;
+      if (lopRuleSel.value === 'strict') {
+        const overMonth = Math.max(0, leaveThisMonth - accrualPerMonth);
+        lopNeed = Math.max(overMonth, Math.max(0, leaveThisMonth - Math.max(0, allottedTill - prevCumulative)));
+      } else {
+        const availableBefore = Math.max(0, allottedTill - prevCumulative);
+        lopNeed = Math.max(0, leaveThisMonth - availableBefore);
+      }
+
+      const checks = [];
+      if (!ts.empId) checks.push('Employee ID not found');
+      if (ts.name === '(not found)') checks.push('Name not found');
+      if (!prevRec && monthNum > 1) checks.push('No previous saved month found (starting from 0). Save each month to carry forward.');
+      if (prevRec) checks.push('Prev cumulative: ' + fmtNum(prevCumulative) + ' (from ' + monthLabel(Number(prevRec.month)) + ')');
+      const sp = parseFloat(ts.sheetPresent);
+      const sl = parseFloat(ts.sheetLeave);
+      if (!isNaN(sp) && sp !== counts.P) checks.push('Sheet present=' + sp + ' counted P=' + counts.P);
+      if (!isNaN(sl) && Math.abs(sl - leaveThisMonth) > 0.01) checks.push('Sheet leave=' + sl + ' calculated=' + fmtNum(leaveThisMonth));
+      if (ts.unknown && ts.unknown.length) checks.push('Unknown: ' + ts.unknown.slice(0,3).join('; ') + (ts.unknown.length>3?'...':''));
+
+      const manual = {
+        pgRent: savedCurrent ? (savedCurrent.pgRent || '') : '',
+        advance: savedCurrent ? (savedCurrent.advance || '') : '',
+        needPay: savedCurrent ? (savedCurrent.needPay || '') : '',
+        remarks: savedCurrent ? (savedCurrent.remarks || '') : '',
+        cwYtd: savedCurrent ? (savedCurrent.cwYtd || '') : '',
+        coRemaining: savedCurrent ? (savedCurrent.coRemaining || '') : '',
+        lopPrevOverride: savedCurrent && savedCurrent.lopPrevOverride !== undefined && savedCurrent.lopPrevOverride !== null ? savedCurrent.lopPrevOverride : null,
+      };
+
+      return {
+        ts,
+        manual,
+        computed: {
+          effectiveWorkingDays, leaveThisMonth, prevCumulative, lopPrev, cumulative, remaining, lopNeed, allottedTill, yearNum, monthNum
+        },
+        checks
+      };
+    }
+
+    function rebuildFromTimesheets(tsList, preserveManual) {
+      const oldManual = new Map();
+      if (preserveManual) {
+        for (const r of rows) oldManual.set((r.ts.empId||'').toLowerCase(), r.manual);
+      }
+      rows = tsList.map(ts => {
+        const row = buildRow(ts);
+        const oldm = oldManual.get((ts.empId||'').toLowerCase());
+        if (oldm) {
+          row.manual = { ...row.manual, ...oldm };
+        }
+        return row;
+      });
+      rows.sort((a,b) => (a.ts.name||'').localeCompare(b.ts.name||''));
+      render();
+    }
+
+    function getReportRows() {
+      return rows.map((r, i) => {
+        const c = r.computed;
+        const t = r.ts;
+        const lopPrevVal = r.manual.lopPrevOverride !== null && r.manual.lopPrevOverride !== '' ? num(r.manual.lopPrevOverride) : c.lopPrev;
+        return {
+          sno: i + 1,
+          name: t.name,
+          empId: t.empId,
+          effectiveWorkingDays: c.effectiveWorkingDays,
+          medicalLeave: t.counts.ML,
+          leaveThisMonth: c.leaveThisMonth,
+          lopPrev: lopPrevVal,
+          lopNeed: c.lopNeed,
+          cumulative: c.cumulative,
+          remaining: c.remaining,
+          pgRent: r.manual.pgRent || '',
+          advance: r.manual.advance || '',
+          needPay: r.manual.needPay || '',
+          remarks: r.manual.remarks || '',
+          cwThisMonth: t.counts.CW,
+          coThisMonth: t.counts.CO,
+          cwYtd: r.manual.cwYtd || '',
+          coRemaining: r.manual.coRemaining || '',
+          checks: r.checks,
+          fileName: t.fileName,
+          period: t.period
+        };
+      });
+    }
+
+    function render() {
+      tbody.innerHTML = '';
+      const report = getReportRows();
+      if (report.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="19" class="small">No data yet. Upload timesheet files to generate the report.</td></tr>';
+        countBadge.textContent = '0 employees';
+        exportBtn.disabled = copyBtn.disabled = saveLocalBtn.disabled = clearBtn.disabled = true;
+        kpisEl.innerHTML = '';
+        return;
+      }
+
+      for (let i = 0; i < report.length; i++) {
+        const r = report[i];
+        const tr = document.createElement('tr');
+        const checkHtml = r.checks.length ? '<span class="warn">' + escapeHtml(r.checks.join(' | ')) + '</span>' : '<span class="ok">OK</span>';
+        const remainingClass = Number(r.remaining) < 0 ? 'bad' : '';
+        tr.innerHTML = `
+          <td class="num">${r.sno}</td>
+          <td>${escapeHtml(r.name)}</td>
+          <td>${escapeHtml(r.empId)}</td>
+          <td class="num"><strong>${fmtNum(r.effectiveWorkingDays)}</strong></td>
+          <td class="num">${fmtNum(r.medicalLeave)}</td>
+          <td class="num"><strong>${fmtNum(r.leaveThisMonth)}</strong></td>
+          <td class="num"><input class="cell" data-i="${i}" data-field="lopPrevOverride" type="text" value="${escapeHtml(String(r.lopPrev))}" /></td>
+          <td class="num ${r.lopNeed > 0 ? 'bad' : ''}"><strong>${fmtNum(r.lopNeed)}</strong></td>
+          <td class="num">${fmtNum(r.cumulative)}</td>
+          <td class="num ${remainingClass}"><strong>${fmtNum(r.remaining)}</strong></td>
+          <td><input class="cell wide" data-i="${i}" data-field="pgRent" type="text" value="${escapeHtml(r.pgRent)}" /></td>
+          <td><input class="cell wide" data-i="${i}" data-field="advance" type="text" value="${escapeHtml(r.advance)}" /></td>
+          <td><input class="cell wide" data-i="${i}" data-field="needPay" type="text" value="${escapeHtml(r.needPay)}" /></td>
+          <td><input class="cell wide" data-i="${i}" data-field="remarks" type="text" value="${escapeHtml(r.remarks)}" /></td>
+          <td class="num">${fmtNum(r.cwThisMonth)}</td>
+          <td class="num">${fmtNum(r.coThisMonth)}</td>
+          <td class="num"><input class="cell" data-i="${i}" data-field="cwYtd" type="text" value="${escapeHtml(r.cwYtd)}" /></td>
+          <td class="num"><input class="cell" data-i="${i}" data-field="coRemaining" type="text" value="${escapeHtml(r.coRemaining)}" /></td>
+          <td>${checkHtml}<div class="small">${escapeHtml(r.fileName || '')}</div></td>`;
+        tbody.appendChild(tr);
+      }
+
+      // attach input handlers
+      tbody.querySelectorAll('input[data-i]').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.getAttribute('data-i'), 10);
+          const field = e.target.getAttribute('data-field');
+          if (!rows[idx]) return;
+          if (field === 'lopPrevOverride') {
+            rows[idx].manual.lopPrevOverride = e.target.value;
+            // recompute dependent? LOP prev affects nothing auto except display; but keep as override
+            // cumulative/remaining based on prevCumulative (master), not lop prev. So just re-render.
+            // but we should reflect in computed.lopPrev for export consistency
+            rows[idx].computed.lopPrev = num(e.target.value);
+          } else {
+            rows[idx].manual[field] = e.target.value;
+          }
+          // no full rebuild needed for manual fields
+          renderKpis();
+        });
+      });
+
+      countBadge.textContent = report.length + ' employee' + (report.length === 1 ? '' : 's');
+      exportBtn.disabled = copyBtn.disabled = saveLocalBtn.disabled = clearBtn.disabled = false;
+      renderKpis();
+    }
+
+    function renderKpis() {
+      const report = getReportRows();
+      const monthNum = parseInt(monthSelect.value, 10);
+      const allotted = (1.5 * monthNum).toFixed(1).replace(/\.0$/,'');
+      let totalLeave = 0, totalLop = 0, warnings = 0;
+      for (const r of report) { totalLeave += num(r.leaveThisMonth); totalLop += num(r.lopNeed); if (r.checks.length) warnings++; }
+      kpisEl.innerHTML = `
+        <span class="pill">Month: <strong>${monthLabel(monthNum)}</strong></span>
+        <span class="pill">Allotted till month: <strong>${allotted}</strong> days</span>
+        <span class="pill">Total leave (this month): <strong>${fmtNum(totalLeave)}</strong></span>
+        <span class="pill">Total LOP to deduct: <strong>${fmtNum(totalLop)}</strong></span>
+        <span class="pill">Rows with warnings: <strong>${warnings}</strong></span>
+      `;
+    }
+
+    async function handleTimesheetFiles(fileList) {
+      setError('');
+      const files = Array.from(fileList || []).filter(f => /\.(xlsx|xlsm|xls)$/i.test(f.name));
+      if (files.length === 0) { setError('No Excel timesheet files selected.'); return; }
+      if (typeof XLSX === 'undefined') {
+        setError('Excel library (XLSX) is not loaded. This tool needs internet to load the Excel reader (CDN). Please connect to internet and refresh (Ctrl+F5). If you need an offline version, tell me.');
+        setStatus('Cannot read Excel files: XLSX library not loaded.');
+        return;
+      }
+      setStatus('Reading ' + files.length + ' timesheet file(s)...');
+      await new Promise(r => setTimeout(r, 30));
+      const tsList = [];
+      const errors = [];
+      for (let fi = 0; fi < files.length; fi++) {
+        const file = files[fi];
+        setStatus('Reading file ' + (fi+1) + '/' + files.length + ': ' + file.name + ' ...');
+        await new Promise(r => setTimeout(r, 30));
+        try {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+          const ts = parseTimesheet(wb, file.name);
+          tsList.push(ts);
+        } catch (e) {
+          const msg = (e && e.message ? e.message : String(e));
+          errors.push(file.name + ': ' + msg);
+          tsList.push({
+            fileName: file.name, sheetName: '', name: '(error reading file)', empId: '', project: '', period: '',
+            counts: {P:0,A:0,'P/2':0,H:0,CO:0,WFH:0,ML:0,OD:0,CW:0,OTHER:0},
+            totalDays:0, sheetPresent:'', sheetLeave:'', unknown: ['Parse error: ' + msg]
+          });
+        }
+      }
+      lastTimesheetFiles = tsList;
+      // auto-detect month from first valid period
+      for (const ts of tsList) {
+        const m = detectMonthFromPeriod(ts.period || '');
+        if (m) { monthSelect.value = String(m); break; }
+      }
+      try {
+        rebuildFromTimesheets(tsList, false);
+      } catch (e) {
+        console.error(e);
+        setError('Error building report: ' + (e && e.message ? e.message : String(e)));
+        setStatus('Files were read, but report generation failed.');
+        return;
+      }
+      const ok = tsList.filter(t => t.name !== '(error reading file)').length;
+      setStatus('Loaded ' + files.length + ' timesheet(s). ' + ok + ' parsed successfully. Cumulative/LOP carry-forward is auto-loaded from saved browser data for ' + monthLabel(parseInt(monthSelect.value,10)) + ' ' + getReportYear() + '.');
+      if (errors.length) setError(errors.join('\n'));
+    }
+
+
+
+    fileInput.addEventListener('change', (e) => handleTimesheetFiles(e.target.files));
+
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault(); drop.classList.remove('drag');
+      const files = Array.from(e.dataTransfer.files || []);
+      const ts = files.filter(f => /\.(xlsx|xlsm|xls)$/i.test(f.name));
+      if (ts.length > 0) handleTimesheetFiles(ts);
+    });
+    drop.addEventListener('click', (e) => { if (e.target === drop) fileInput.click(); });
+
+    function recalc() {
+      if (lastTimesheetFiles.length === 0) { render(); return; }
+      rebuildFromTimesheets(lastTimesheetFiles, true);
+    }
+    halfDayEffectiveSel.addEventListener('change', recalc);
+    halfDayLeaveSel.addEventListener('change', recalc);
+    monthSelect.addEventListener('change', recalc);
+    if (yearInput) yearInput.addEventListener('change', recalc);
+    lopRuleSel.addEventListener('change', recalc);
+
+    function exportCsv() {
+      const report = getReportRows();
+      const headers = ['S.No','Name of Employee','Employee ID','Effective Working Days in Current Month','Medical Leave','Total leave taken in Current month','No. of days LOP deducted previously','No. of days LOP need to deduct','Cumulative leave taken in current year','Remaining Leaves till Current Month','PG RENT + ALLOWANCE','Advance Amount Pending with Employee (Advance - Total Approved Claim)','Need to pay for Employee','Remarks','Total Compesatory Work in this month','Total Compesatory OFF in this month','Cummulative CW in this Year','Remaining CO till current month'];
+      const lines = [headers.join(',')];
+      report.forEach(r => {
+        const vals = [r.sno, r.name, r.empId, fmtNum(r.effectiveWorkingDays), fmtNum(r.medicalLeave), fmtNum(r.leaveThisMonth), fmtNum(r.lopPrev), fmtNum(r.lopNeed), fmtNum(r.cumulative), fmtNum(r.remaining), r.pgRent, r.advance, r.needPay, r.remarks, fmtNum(r.cwThisMonth), fmtNum(r.coThisMonth), r.cwYtd, r.coRemaining];
+        lines.push(vals.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(','));
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const monthNum = parseInt(monthSelect.value, 10);
+      a.download = 'Monthly_Report_' + monthLabel(monthNum) + '_' + new Date().getFullYear() + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function saveLocal() {
+      const report = getReportRows();
+      if (report.length === 0) return;
+      const store = loadStore();
+      const yearNum = getReportYear();
+      const monthNum = parseInt(monthSelect.value, 10);
+      for (const r of report) {
+        if (!r.empId) continue;
+        const key = recKey(r.empId, yearNum, monthNum);
+        store[key] = {
+          empId: r.empId,
+          name: r.name,
+          year: yearNum,
+          month: monthNum,
+          effectiveWorkingDays: r.effectiveWorkingDays,
+          medicalLeave: r.medicalLeave,
+          leaveThisMonth: r.leaveThisMonth,
+          lopPrev: r.lopPrev,
+          lopNeed: r.lopNeed,
+          lopPrevTotal: Number(r.lopPrev || 0) + Number(r.lopNeed || 0),
+          cumulative: r.cumulative,
+          remaining: r.remaining,
+          pgRent: r.pgRent,
+          advance: r.advance,
+          needPay: r.needPay,
+          remarks: r.remarks,
+          cwThisMonth: r.cwThisMonth,
+          coThisMonth: r.coThisMonth,
+          cwYtd: r.cwYtd,
+          coRemaining: r.coRemaining,
+          savedAt: new Date().toISOString()
+        };
+      }
+      saveStore(store);
+      setStatus('Saved ' + report.length + ' record(s) for ' + monthLabel(monthNum) + ' ' + yearNum + '. Next month will auto-carry cumulative/LOP by Employee ID.');
+    }
+
+    async function copyTable() {
+      const report = getReportRows();
+      const headers = ['S.No','Name of Employee','Employee ID','Effective Working Days in Current Month','Medical Leave','Total leave taken in Current month','No. of days LOP deducted previously','No. of days LOP need to deduct','Cumulative leave taken in current year','Remaining Leaves till Current Month','PG RENT + ALLOWANCE','Advance Amount Pending with Employee (Advance - Total Approved Claim)','Need to pay for Employee','Remarks','Total Compesatory Work in this month','Total Compesatory OFF in this month','Cummulative CW in this Year','Remaining CO till current month'];
+      const lines = [headers.join('\t')];
+      report.forEach(r => {
+        const vals = [r.sno, r.name, r.empId, fmtNum(r.effectiveWorkingDays), fmtNum(r.medicalLeave), fmtNum(r.leaveThisMonth), fmtNum(r.lopPrev), fmtNum(r.lopNeed), fmtNum(r.cumulative), fmtNum(r.remaining), r.pgRent, r.advance, r.needPay, r.remarks, fmtNum(r.cwThisMonth), fmtNum(r.coThisMonth), r.cwYtd, r.coRemaining];
+        lines.push(vals.join('\t'));
+      });
+      try {
+        await navigator.clipboard.writeText(lines.join('\n'));
+        setStatus('Table copied to clipboard. Paste into Excel.');
+      } catch (e) {
+        setError('Could not copy to clipboard: ' + e.message);
+      }
+    }
+
+    exportBtn.addEventListener('click', exportCsv);
+    copyBtn.addEventListener('click', copyTable);
+    if (saveLocalBtn) saveLocalBtn.addEventListener('click', saveLocal);
+    clearBtn.addEventListener('click', () => {
+      rows = []; lastTimesheetFiles = [];
+      fileInput.value = '';
+      setError(''); setStatus('Cleared.'); render();
+    });
+
+    // initial
+    render();
+    window.__reportReady = true;
+    if (typeof XLSX !== 'undefined') { setStatus('Ready (v2 - no master file, auto carry-forward). Upload timesheet files.'); }
+    else { setStatus('Loading Excel library... (if this stays, check internet/CDN access and refresh). v2'); }
+  </script>
+</body>
+</html>
